@@ -93,7 +93,15 @@ export {
 export { INSTRUCTIONS, SERVER_NAME, type StartOptions, startAgentServer } from './mcp/start.ts'
 export { type ToolCallContext, type ToolDefinition, ToolError } from './mcp/tool.ts'
 export { isInside, isSecretPath, PathRefusedError, plainRelative, resolveInside } from './paths.ts'
-export { type EnvKeyInfo, envKeyInfo, knownSecrets, parseEnv, secretValues } from './project/env.ts'
+export {
+  type EnvKeyInfo,
+  EXTRA_SECRET_KEY_FRAGMENTS,
+  envKeyInfo,
+  isSecretKey,
+  knownSecrets,
+  parseEnv,
+  secretValues,
+} from './project/env.ts'
 export { type PackageFact, type ProjectFacts, readFacts } from './project/facts.ts'
 export {
   type FieldInfo,
@@ -107,3 +115,9 @@ export { type RunStrutOptions, readEnvelope, runStrut, type StrutResult } from '
 export { createRedactor, ELIDED, type RedactOptions, type Redactor } from './redact.ts'
 export type { ToolsContext } from './tools/context.ts'
 export { createTools } from './tools/index.ts'
+export {
+  type CredentialSpan,
+  credentialSpans,
+  hideUrlCredentials,
+  urlPasswords,
+} from './url-credentials.ts'

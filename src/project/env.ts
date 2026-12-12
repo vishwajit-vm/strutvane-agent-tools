@@ -22,6 +22,7 @@ import { DEFAULT_SENSITIVE_KEYS, sensitiveKeyMatcher } from '@strutvane/framewor
 import { looksSecret } from '@strutvane/framework/devkit'
 import { isInside } from '../paths.ts'
 import { MIN_SECRET_LENGTH } from '../redact.ts'
+import { urlPasswords } from '../url-credentials.ts'
 
 /** Biggest env file read, in bytes (bigger ones are skipped; real env files are a few KiB). */
 export const MAX_ENV_FILE_BYTES: number = 256 * 1024
@@ -110,43 +111,7 @@ export function isSecretKey(key: string, value?: string): boolean {
   )
 }
 
-/**
- * The passwords inside `scheme://user:password@host` values, raw and percent-decoded. The user
- * may be empty (`redis://:password@host`), and the password may hold unencoded `@` or `/`: the
- * credentials end at the **last** `@` of the authority.
- *
- * @example
- * urlPasswords('redis://:s3cret-pw@cache:6379') // ['s3cret-pw']
- */
-export function urlPasswords(value: string): string[] {
-  const out = new Set<string>()
-  for (const match of value.matchAll(/[a-z][a-z0-9+.-]{0,31}:\/\/(\S*)/gi)) {
-    const rest = match[1] ?? ''
-    const at = rest.lastIndexOf('@')
-    if (at === -1) continue
-    const userInfo = rest.slice(0, at)
-    const colon = userInfo.indexOf(':')
-    if (colon === -1) continue
-    const password = userInfo.slice(colon + 1)
-    if (password === '') continue
-    out.add(password)
-    try {
-      out.add(decodeURIComponent(password))
-    } catch {
-      // Not percent-encoded: the raw form is already listed.
-    }
-  }
-  try {
-    const parsed = new URL(value.trim())
-    if (parsed.password !== '') {
-      out.add(parsed.password)
-      out.add(decodeURIComponent(parsed.password))
-    }
-  } catch {
-    // Not a URL, or not decodable: the scan above covers it.
-  }
-  return [...out]
-}
+export { urlPasswords }
 
 /**
  * Values to hide from one parsed env file: the value of every secret key, and the password part

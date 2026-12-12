@@ -41,6 +41,8 @@ export interface StartOptions {
   readonly timeoutMs?: number
   /** For tests: the spawn used for `node strut` child processes. */
   readonly spawn?: Spawn
+  /** Stops the server (every running call is aborted) when aborted, e.g. on Ctrl+C. */
+  readonly signal?: AbortSignal
 }
 
 /**
@@ -65,20 +67,33 @@ export async function startAgentServer(options: StartOptions): Promise<void> {
   let fingerprint = await envFingerprint(root)
   let secrets = await knownSecrets(root)
   let current = build(secrets)
+  let docs: Promise<DocsIndex> | undefined
   const redactor: Redactor = {
     value: (data) => current.value(data),
     text: (text, max) => current.text(text, max),
     sensitive: (key) => current.sensitive(key),
   }
-  const refresh = async (): Promise<void> => {
-    const next = await envFingerprint(root)
-    if (next === fingerprint) return
-    fingerprint = next
-    secrets = await knownSecrets(root)
-    current = build(secrets)
+  // One refresh at a time, shared by every call that arrives meanwhile, and the fingerprint is
+  // only recorded once the new redactor is in place: no call can run with stale secrets after
+  // another call has seen the change.
+  let refreshing: Promise<void> | undefined
+  const refresh = (): Promise<void> => {
+    refreshing ??= (async () => {
+      try {
+        const next = await envFingerprint(root)
+        if (next === fingerprint) return
+        secrets = await knownSecrets(root)
+        current = build(secrets)
+        // The docs index holds text redacted with the old secrets: build it again on next use.
+        docs = undefined
+        fingerprint = next
+      } finally {
+        refreshing = undefined
+      }
+    })()
+    return refreshing
   }
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  let docs: Promise<DocsIndex> | undefined
   const context: ToolsContext = {
     root,
     appEnv: options.appEnv,
@@ -113,7 +128,16 @@ export async function startAgentServer(options: StartOptions): Promise<void> {
     beforeCall: refresh,
   })
   options.logger?.info('agent-tools mcp: serving', { tools: 9, knownSecrets: secrets.length })
-  await server.serve(options.input)
+  const stop = (): void => {
+    void server.close()
+  }
+  if (options.signal?.aborted === true) stop()
+  options.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    await server.serve(options.input)
+  } finally {
+    options.signal?.removeEventListener('abort', stop)
+  }
 }
 
 /** This package's version (for `serverInfo`), or `0.0.0` when package.json can't be read. */

@@ -26,7 +26,7 @@
  *
  * @module
  */
-import { spawn as nodeSpawn } from 'node:child_process'
+import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isRecord } from './resources.ts'
@@ -89,6 +89,35 @@ export interface RunStrutOptions {
   readonly killTree?: (pid: number, force: boolean) => void
 }
 
+/**
+ * Children still running. When this process exits (Ctrl+C twice, a signal, the client closing),
+ * their trees are ended synchronously: on POSIX they run in their own process groups and would
+ * not get the terminal's signal, and the escalation timers die with this process.
+ */
+const live = new Set<number>()
+let exitHook = false
+
+function remember(pid: number): void {
+  live.add(pid)
+  if (exitHook) return
+  exitHook = true
+  process.once('exit', () => {
+    for (const child of live) {
+      try {
+        if (process.platform === 'win32')
+          spawnSync(
+            join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+            ['/PID', String(child), '/T', '/F'],
+            { stdio: 'ignore', windowsHide: true, timeout: 5_000 },
+          )
+        else process.kill(-child, 'SIGKILL')
+      } catch {
+        // Already gone.
+      }
+    }
+  })
+}
+
 /** How long a stopped child gets to exit after the polite signal, before it is forced. */
 export const KILL_GRACE_MS = 2_000
 
@@ -102,13 +131,17 @@ export const KILL_GRACE_MS = 2_000
  * - Windows: `taskkill /T /F` (the tree, forced, at the first call: see below), run by absolute
  *   path (never looked up in the app folder) and without a shell.
  *
- * Errors (the process already gone) are ignored.
+ * Errors (the process already gone) are ignored. On POSIX a forced second call is safe: a process
+ * group id is not reused while any member of the group is alive.
  *
  * @example
  * killTree(child.pid, false)
  */
 export function killTree(pid: number, force: boolean): void {
   if (process.platform === 'win32') {
+    // The first call already forced the whole tree; a second one could hit a process id Windows
+    // has since given to an unrelated process.
+    if (force) return
     const taskkill = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe')
     // Always /F: a console process has no polite stop on Windows, and a polite attempt that ends
     // only the parent would orphan its children, which /T can then no longer find.
@@ -172,6 +205,7 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
       resolve(failure('spawn_failed', 'The project CLI could not be started.'))
       return
     }
+    if (child.pid !== undefined) remember(child.pid)
     const finish = (result: StrutResult): void => {
       if (settled) return
       settled = true
@@ -192,6 +226,9 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
         return
       }
       kill(pid, false)
+      // Windows: the first kill already forced the tree, and a later one at exit could hit a reused
+      // process id. POSIX: keep it until it closes (a group id is not reused while it has members).
+      if (process.platform === 'win32') live.delete(pid)
       setTimeout(() => {
         if (settled) return
         kill(pid, true)
@@ -227,6 +264,7 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
       finish(outcome ?? failure('spawn_failed', 'The project CLI could not be started.'))
     })
     child.on('close', (code) => {
+      if (child.pid !== undefined) live.delete(child.pid)
       if (outcome !== undefined) {
         finish(outcome)
         return

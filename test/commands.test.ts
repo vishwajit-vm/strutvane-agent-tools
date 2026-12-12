@@ -18,6 +18,7 @@ interface FakeOptions {
   readonly appEnv?: string | undefined
   readonly json?: boolean
   readonly dryRun?: boolean
+  readonly signal?: AbortSignal
 }
 
 function context(options: FakeOptions) {
@@ -38,6 +39,7 @@ function context(options: FakeOptions) {
       line: (t = '') => lines.push(t),
     },
     log,
+    services: { signal: options.signal ?? new AbortController().signal },
     appEnv: 'appEnv' in options ? options.appEnv : 'local',
   }
   return { ctx: ctx as unknown as CommandContext, lines, log }

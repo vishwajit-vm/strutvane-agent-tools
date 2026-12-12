@@ -30,7 +30,7 @@ Help for AI coding assistants working on a Strutvane app (Laravel Boost): a gene
 | `src/tools/*` | The nine read-only tools |
 | `src/project/*` | Reading the app: env files (names, secrets to hide), `resources.json`, facts, `node strut … --json` child runner |
 | `src/docs/index-docs.ts` | Offline docs index over installed `@strutvane/*` packages |
-| `src/redact.ts`, `src/paths.ts` | Redactor (known secrets + patterns + keys) and path containment |
+| `src/redact.ts`, `src/url-credentials.ts`, `src/paths.ts` | Redactor (known secrets + patterns + keys), linear URL-password scan, path containment |
 
 ## Commands
 

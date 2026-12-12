@@ -82,12 +82,12 @@ export function readLogsTool(context: ToolsContext): ToolDefinition {
           'log_not_found',
           'No log file with that name. Call read_logs without file to see the files.',
         )
-      const path = await checkedLogPath(context.root, dir, wanted)
+      const checked = await checkedLogPath(context.root, dir, wanted)
       const count = typeof args['lines'] === 'number' ? args['lines'] : 50
       const contains = typeof args['contains'] === 'string' ? args['contains'].toLowerCase() : ''
       // Redact each whole line first, then filter and cut: a filter on raw text would let a caller
       // test guesses against hidden values, and a cut could split a secret before it is seen.
-      const entries = (await tail(path, contains === '' ? count : MAX_LINES * 5))
+      const entries = (await tail(checked.path, contains === '' ? count : MAX_LINES * 5, checked))
         .map((line) => entry(line, context.redactor))
         .filter(
           (shown) =>
@@ -107,7 +107,11 @@ export function readLogsTool(context: ToolsContext): ToolDefinition {
  * inside the app (not a link to `/var/log`), the file must stay inside it, and it must be a
  * regular file with one link (not a FIFO, a device, or a hard link to another file).
  */
-async function checkedLogPath(root: string, dir: string, name: string): Promise<string> {
+async function checkedLogPath(
+  root: string,
+  dir: string,
+  name: string,
+): Promise<{ readonly path: string; readonly dev: number; readonly ino: number }> {
   const refused = (): ToolError =>
     new ToolError(
       'path_refused',
@@ -123,7 +127,7 @@ async function checkedLogPath(root: string, dir: string, name: string): Promise<
   }
   const info = await stat(path)
   if (!info.isFile() || info.nlink > 1) throw refused()
-  return path
+  return { path, dev: info.dev, ino: info.ino }
 }
 
 /** Log files in `dir`: regular files (or links) with a valid name, newest first. */
@@ -157,11 +161,19 @@ async function logFiles(dir: string): Promise<{ readonly name: string; readonly 
  * @example
  * await tail('/srv/shop/storage/logs/strutvane.log', 50)
  */
-export async function tail(path: string, count: number): Promise<string[]> {
-  const handle = await open(path, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0))
+export async function tail(
+  path: string,
+  count: number,
+  expected?: { readonly dev: number; readonly ino: number },
+): Promise<string[]> {
+  const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = fsConstants
+  const handle = await open(path, O_RDONLY | (O_NONBLOCK ?? 0) | (O_NOFOLLOW ?? 0))
   try {
     const info = await handle.stat()
-    if (!info.isFile()) return []
+    // The file opened must be the one checked: not swapped for a link, a FIFO or another file since.
+    if (!info.isFile() || info.nlink > 1) return []
+    if (expected !== undefined && (info.dev !== expected.dev || info.ino !== expected.ino))
+      return []
     const size = info.size
     let position = size
     const chunks: Buffer[] = []

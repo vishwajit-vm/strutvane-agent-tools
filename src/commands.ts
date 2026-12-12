@@ -143,15 +143,30 @@ export function agentCommands(deps: AgentCommandDeps = {}): AnyCommand[] {
           process.stdout.write(text)
         })
       if (deps.write === undefined) process.stdout.on('error', () => undefined)
-      await startAgentServer({
-        root,
-        appEnv: ctx.appEnv,
-        input: deps.input ?? process.stdin,
-        write,
-        logger: ctx.log,
-        timeoutMs,
-        ...(deps.spawn === undefined ? {} : { spawn: deps.spawn }),
-      })
+      // Ctrl+C (the CLI's signal) stops the server: running calls are aborted, their process trees
+      // ended, and reading stdin stops.
+      const signal = ctx.services.signal
+      const endInput = (): void => {
+        if (deps.input === undefined) process.stdin.destroy()
+      }
+      signal.addEventListener('abort', endInput, { once: true })
+      try {
+        await startAgentServer({
+          root,
+          appEnv: ctx.appEnv,
+          input: deps.input ?? process.stdin,
+          write,
+          logger: ctx.log,
+          timeoutMs,
+          signal,
+          ...(deps.spawn === undefined ? {} : { spawn: deps.spawn }),
+        })
+      } catch (error) {
+        // Destroying stdin on Ctrl+C may end the read with an error: that is the expected stop.
+        if (!signal.aborted) throw error
+      } finally {
+        signal.removeEventListener('abort', endInput)
+      }
       return undefined
     },
   })
@@ -185,11 +200,12 @@ async function readOwned(path: string): Promise<string | undefined> {
     if (isCode(error, 'ENOENT')) return undefined
     throw error
   }
-  if (!info.isFile())
+  // A hard link (nlink > 1) is a second name for another file: writing would change that file too.
+  if (!info.isFile() || info.nlink > 1)
     throw new CliError('agents_md_not_plain', {
       exitCode: EXIT.VALIDATION,
       params: {
-        detail: `${AGENTS_FILE} is a link or not a regular file, so it is not written. Replace it with a plain file.`,
+        detail: `${AGENTS_FILE} is a link (symbolic or hard) or not a regular file, so it is not written. Replace it with a plain file.`,
       },
     })
   return readFile(path, 'utf8')

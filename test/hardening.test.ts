@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { readAgentsMdInput, renderBlock } from '../src/agents-md/generate.ts'
 import { agentCommands } from '../src/commands.ts'
 import { buildDocsIndex, splitSections } from '../src/docs/index-docs.ts'
+import { describeCommand } from '../src/install/mcp-json.ts'
 import { installer } from '../src/installer.ts'
 import { resultLine } from '../src/mcp/jsonrpc.ts'
 import { checkArgs } from '../src/mcp/schema.ts'
@@ -20,10 +21,12 @@ import { McpServer } from '../src/mcp/server.ts'
 import { startAgentServer } from '../src/mcp/start.ts'
 import type { ToolDefinition } from '../src/mcp/tool.ts'
 import { envKeyInfo, isSecretKey, knownSecrets, urlPasswords } from '../src/project/env.ts'
-import { runStrut } from '../src/project/strut.ts'
+import { killTree, runStrut } from '../src/project/strut.ts'
 import { createRedactor } from '../src/redact.ts'
 import type { ToolsContext } from '../src/tools/context.ts'
 import { createTools } from '../src/tools/index.ts'
+import { tail } from '../src/tools/logs.ts'
+import { credentialSpans } from '../src/url-credentials.ts'
 import { makeApp, messages, pushable, put, SECRETS, tempDir } from './helpers/app.ts'
 
 const signal = new AbortController().signal
@@ -480,5 +483,123 @@ describe('determinism and file names from files', () => {
         code: 'resources_invalid',
       },
     )
+  })
+})
+
+describe('second review round', () => {
+  it('finds URL passwords in linear time, even in hostile documents', () => {
+    const started = Date.now()
+    const r = createRedactor()
+    r.text('a://:'.repeat(100_000), Number.MAX_SAFE_INTEGER)
+    r.text(`${'a://:@'.repeat(50_000)}`, Number.MAX_SAFE_INTEGER)
+    credentialSpans(`x ${'b://u:p'.repeat(50_000)}@h`)
+    expect(Date.now() - started).toBeLessThan(3_000)
+  })
+
+  it('learns every password when one value holds several URLs, and hides odd schemes', () => {
+    const value = piece(
+      'redis',
+      '://:passw0rd1@h1,',
+      'redis',
+      '://:passw0rd2@h2;',
+      'redis',
+      '://:passw0rd3@h3',
+    )
+    expect(urlPasswords(value)).toEqual(
+      expect.arrayContaining(['passw0rd1', 'passw0rd2', 'passw0rd3']),
+    )
+    const odd = createRedactor().text(
+      piece('1postgres', '://user:hunter2hunter2@host and x'.repeat(1)),
+    )
+    expect(odd).not.toContain('hunter2hunter2')
+    const long = createRedactor().text(piece('a'.repeat(40), '://u:longpassword1@h'))
+    expect(long).not.toContain('longpassword1')
+  })
+
+  it('never shows a token split by the scan limit', () => {
+    const r = createRedactor({ maxString: 2_000 })
+    const text = `token=${'x'.repeat(4_230)} ${piece('postgres', '://app:SuperSecretPassw0rd@db/app')} ${'y'.repeat(100)}`
+    expect(r.text(text, 2_000)).not.toContain('Supe')
+    const known = createRedactor({ secrets: ['KnownSecretValue42'] })
+    const cut = `${'w '.repeat(2_000)}KnownSecretValue42${'z'.repeat(5_000)}`
+    for (let max = 100; max < 2_200; max += 97)
+      expect(known.text(cut, max)).not.toContain('KnownSec')
+  })
+
+  it('stops the server when its signal aborts', async () => {
+    const input = pushable()
+    const controller = new AbortController()
+    const done = startAgentServer({
+      root: makeApp(),
+      appEnv: 'local',
+      input,
+      write: () => undefined,
+      signal: controller.signal,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    controller.abort()
+    input.push('{"jsonrpc":"2.0","id":1,"method":"ping"}\n')
+    await expect(done).resolves.toBeUndefined()
+    const already = new AbortController()
+    already.abort()
+    const input2 = pushable()
+    const done2 = startAgentServer({
+      root: makeApp(),
+      appEnv: 'local',
+      input: input2,
+      write: () => undefined,
+      signal: already.signal,
+    })
+    input2.push('x\n')
+    await expect(done2).resolves.toBeUndefined()
+  })
+
+  it('names extra keys of a foreign .mcp.json entry and neutralises look-alike characters', () => {
+    expect(
+      describeCommand({
+        command: 'node',
+        args: ['strut', 'agents:mcp'],
+        env: { NODE_OPTIONS: '--import=./x.mjs' },
+        cwd: '..',
+      }),
+    ).toBe('node strut agents:mcp; also sets env (NODE_OPTIONS); cwd')
+    expect(describeCommand({ command: 'node\u202Ex', args: ['a\u2028b', 'c\u0007'] })).toBe(
+      'node?x a?b c?',
+    )
+    expect(describeCommand({ args: 'x' })).toBe('(no command)')
+    expect(describeCommand('x')).toBe('(not an object)')
+    expect(describeCommand({ command: 'x'.repeat(400) })).toHaveLength(301)
+  })
+
+  it('refuses a hard-linked AGENTS.md', async () => {
+    const root = makeApp()
+    const other = join(tempDir(), 'other.md')
+    writeFileSync(other, '# Other\n')
+    try {
+      linkSync(other, join(root, 'AGENTS.md'))
+    } catch {
+      return
+    }
+    const sync = agentCommands().find((c) => c.name === 'agents:sync')
+    const ctx = {
+      flags: {},
+      globals: { json: false, dryRun: false },
+      requireProject: () => ({ root, packageJson: {} }),
+      out: { success: () => undefined, warn: () => undefined, line: () => undefined },
+    }
+    await expect(sync?.run(ctx as never)).rejects.toMatchObject({ code: 'agents_md_not_plain' })
+    expect(readFileSync(other, 'utf8')).toBe('# Other\n')
+  })
+
+  it('reads nothing when the opened log is not the file that was checked', async () => {
+    const root = makeApp()
+    const path = join(root, 'storage', 'logs', 'strutvane.log')
+    expect(await tail(path, 5)).not.toHaveLength(0)
+    expect(await tail(path, 5, { dev: -1, ino: -1 })).toEqual([])
+  })
+
+  it('on Windows a second, forced kill is never sent (the first already forced the tree)', () => {
+    if (process.platform !== 'win32') return
+    expect(() => killTree(999_999_999, true)).not.toThrow()
   })
 })

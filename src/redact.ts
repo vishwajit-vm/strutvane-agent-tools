@@ -25,6 +25,7 @@
  * @module
  */
 import { DEFAULT_SENSITIVE_KEYS, REDACTED, sensitiveKeyMatcher } from '@strutvane/framework/core'
+import { hideUrlCredentials } from './url-credentials.ts'
 
 /** What replaces content cut for depth or size. */
 export const ELIDED = '[…]'
@@ -75,13 +76,6 @@ export interface Redactor {
 /** A JWT: three base64url parts, the first two starting with `{"` encoded (`eyJ`). */
 const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
 const AUTH_VALUE = /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]+/gi
-/**
- * Credentials in a URL: `scheme://user:password@`, the user possibly empty (`redis://:pw@host`),
- * the password running to the **last** `@` of the token (an unencoded `@` or `/` in it is still
- * hidden; when in doubt more is hidden, never less). The scheme is anchored and bounded, so a long
- * run of scheme characters is not rescanned from every position.
- */
-const URL_CREDENTIALS = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/)([^\s:@/]*):(\S*)@/gi
 /** A PEM private key block (RSA, EC, OpenSSH, PKCS#8, encrypted), or its unterminated start. */
 const PEM_PRIVATE_KEY =
   /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g
@@ -127,18 +121,23 @@ export function createRedactor(options: RedactOptions = {}): Redactor {
     const head = input.length > max * 2 + slack ? input.slice(0, max * 2 + slack) : input
     let redacted = hideKnown(head, secrets)
     redacted = redactPairs(
-      redacted
-        .replace(PEM_PRIVATE_KEY, REDACTED)
-        .replace(JWT, REDACTED)
-        .replace(PREFIXED_TOKEN, REDACTED)
-        .replace(AUTH_VALUE, (_m, scheme: string) => `${scheme} ${REDACTED}`)
-        .replace(
-          URL_CREDENTIALS,
-          (_m, scheme: string, user: string) => `${scheme}${user}:${REDACTED}@`,
-        ),
+      hideUrlCredentials(
+        redacted
+          .replace(PEM_PRIVATE_KEY, REDACTED)
+          .replace(JWT, REDACTED)
+          .replace(PREFIXED_TOKEN, REDACTED)
+          .replace(AUTH_VALUE, (_m, scheme: string) => `${scheme} ${REDACTED}`),
+        REDACTED,
+      ),
       isSensitive,
     )
     if (redacted.length <= max && head.length === input.length) return redacted
+    // The scan stopped at the prefix's end, maybe in the middle of a secret the patterns could
+    // then not recognise: drop the last, possibly split, token before showing anything.
+    if (head.length < input.length) {
+      const space = lastSpace(redacted)
+      redacted = space === -1 ? '' : redacted.slice(0, space)
+    }
     return `${redacted.slice(0, max)}${ELIDED} (${input.length} characters)`
   }
 
@@ -177,6 +176,12 @@ export function createRedactor(options: RedactOptions = {}): Redactor {
   }
 
   return { value, text, sensitive: isSensitive }
+}
+
+/** The index of the last whitespace character, or -1. */
+function lastSpace(text: string): number {
+  for (let i = text.length - 1; i >= 0; i--) if (/\s/.test(text.charAt(i))) return i
+  return -1
 }
 
 /**

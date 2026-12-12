@@ -104,12 +104,39 @@ export function describeCommand(entry: unknown): string {
   if (!isRecord(entry)) return '(not an object)'
   const command = typeof entry['command'] === 'string' ? entry['command'] : '(no command)'
   const args = Array.isArray(entry['args']) ? entry['args'].map((a) => String(a)) : []
-  const line = [...[command, ...args].join(' ')]
-    .map((c) =>
-      c.charCodeAt(0) < 0x20 || (c.charCodeAt(0) >= 0x7f && c.charCodeAt(0) <= 0x9f) ? '?' : c,
-    )
+  // Everything else that changes what runs (env, cwd, type, url, …) is named too: an entry with
+  // our exact command and an extra NODE_OPTIONS must not read like ours.
+  const extras = Object.keys(entry)
+    .filter((key) => key !== 'command' && key !== 'args')
+    .map((key) => {
+      const value = entry[key]
+      return key === 'env' && isRecord(value) ? `env (${Object.keys(value).join(', ')})` : key
+    })
+  const text =
+    [command, ...args].join(' ') + (extras.length > 0 ? `; also sets ${extras.join('; ')}` : '')
+  const line = printable(text)
+  return line.length > 300 ? `${line.slice(0, 300)}…` : line
+}
+
+/**
+ * Control characters, bidirectional overrides and Unicode line separators replaced by `?`, so
+ * the text shown is the text that runs.
+ */
+function printable(text: string): string {
+  return [...text]
+    .map((c) => {
+      const code = c.charCodeAt(0)
+      const hidden =
+        code < 0x20 ||
+        (code >= 0x7f && code <= 0x9f) ||
+        code === 0x061c ||
+        code === 0x200e ||
+        code === 0x200f ||
+        (code >= 0x2028 && code <= 0x202e) ||
+        (code >= 0x2066 && code <= 0x2069)
+      return hidden ? '?' : c
+    })
     .join('')
-  return line.length > 200 ? `${line.slice(0, 200)}…` : line
 }
 
 /** `true` when the entry is exactly the one this package writes. */
