@@ -10,7 +10,7 @@
 
 Laravel Boost for Strutvane, small and local. Two things:
 
-1. **`AGENTS.md` that matches the app.** `node strut install:agent-tools` (and `node strut add agent-tools`) adds a generated block to `AGENTS.md`, built from the app's real files: the stack and installed `@strutvane/*` packages with their versions, the `npm`/`node strut` commands, where models, policies, migrations, routes and config live (only folders that exist), the models from `.strutvane/resources.json`, the env key **names**, and the security rules. Everything outside the block is the developer's. `node strut agents:sync` refreshes the block; `--check` fails when it is stale (for CI).
+1. **`AGENTS.md` that matches the app.** `node strut add agent-tools` (the ecosystem docs' `install:agent-tools`; see §9) adds a generated block to `AGENTS.md`, built from the app's real files: the stack and installed `@strutvane/*` packages with their versions, the `npm`/`node strut` commands, where models, policies, migrations, routes and config live (only folders that exist), the models from `.strutvane/resources.json`, the env key **names**, and the security rules. Everything outside the block is the developer's. `node strut agents:sync` refreshes the block; `--check` fails when it is stale (for CI).
 2. **A local MCP server.** `node strut agents:mcp` speaks the Model Context Protocol over stdio, so Claude Code, Cursor, VS Code, Codex and others can ask the app about itself instead of guessing. Every tool is **read-only**:
 
 | Tool | Answers from | Needs a database |
@@ -119,7 +119,7 @@ The tools describe the app to the agent; they do not authenticate anyone. Anyone
 ## 6. Connections used (integration map)
 
 1. **Contracts** (types) from `@strutvane/framework/contracts` / `/console` / `/devkit`: `Logger`, `AnyCommand`, `DevkitInstaller`.
-2. **Installer:** `node strut install:agent-tools` (package.json `strutvane.installer`).
+2. **Installer:** `node strut add agent-tools` (package.json `strutvane.installer`).
 3. **CLI commands** contributed through package.json `strutvane.commands` (`agents:sync`, `agents:mcp`), the documented plugin seam of `node strut`.
 4. **HTTP + manifest:** none served; it reads the CLI's `--json` envelopes and `.strutvane/resources.json`, the framework's published outputs.
 
@@ -152,4 +152,5 @@ It registers no provider, no route, no migration and no env key, and imports no 
 | `redactString` (the framework's free-text secret patterns) is not exported from `/core` | a copy of the inspector's patterns lives in `src/redact.ts` (third copy: queue-dashboard, inspector, agent-tools) | export it next to `sensitiveKeyMatcher` |
 | `.strutvane/resources.json`'s types (`AppMetadata`, `ResourceMetadata`) and `appModels()` are not exported | the reader in `src/project/resources.ts` validates the file itself, defensively | export `readAppMetadata` and its types from `/console` or `/devkit` |
 | The JSON envelope type (`JsonEnvelope`) is not exported from `/console` | `src/project/strut.ts` declares the fields it reads | export `JsonEnvelope` |
+| `node strut install:<name>` (ECOSYSTEM rule 3, the inspector's and this README's first draft) is not a command in framework 0.4.2: `node strut add <name>` runs a package's installer (found in the end-to-end run against a real app) | the README says `node strut add agent-tools` | add `install:<name>` as an alias of `add` for installed packages, or change the ecosystem docs |
 | No `strutvane.docs` manifest key (where a package's offline docs are) | the index uses a fixed convention: `README.md`, `docs/**/*.md`, `ai/**/*.md` | a manifest key the catalogue builder also reads |

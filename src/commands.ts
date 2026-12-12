@@ -103,7 +103,7 @@ export function agentCommands(deps: AgentCommandDeps = {}): AnyCommand[] {
     name: 'agents:mcp',
     description: 'Run the local, read-only MCP server for coding agents (stdio)',
     details:
-      'Speaks the Model Context Protocol on stdin/stdout for Claude Code, Cursor, VS Code and other MCP clients (configured in .mcp.json by install:agent-tools). Tools: app_info, list_routes, list_models, describe_model, migration_status, list_config, read_logs, search_docs, read_doc. All read-only; values from .env are never returned. Runs only with APP_ENV=local, development, testing or test unless --allow-non-local is given.',
+      'Speaks the Model Context Protocol on stdin/stdout for Claude Code, Cursor, VS Code and other MCP clients (configured in .mcp.json by node strut add agent-tools). Tools: app_info, list_routes, list_models, describe_model, migration_status, list_config, read_logs, search_docs, read_doc. All read-only; values from .env are never returned. Runs only with APP_ENV=local, development, testing or test unless --allow-non-local is given.',
     flags: {
       'allow-non-local': {
         type: 'boolean',

@@ -14,9 +14,10 @@
 ## Install
 
 ```bash
-npm install --save-dev @strutvane/agent-tools
-node strut install:agent-tools
+node strut add agent-tools        # installs the package, then runs its installer
 ```
+
+(`node strut add` installs the package and runs its installer; with the package already installed it only runs the installer. The ecosystem docs also name this `node strut install:agent-tools`, which framework 0.4.2 does not provide as a command yet.)
 
 The installer:
 
@@ -61,6 +62,7 @@ To change something (run a migration, generate a file), the agent runs `node str
 - **No secrets out:** `.env` values are read only to learn what to hide. Every tool result passes one redactor: the values of secret-looking keys in every `.env*` file (and the passwords inside connection URLs) are replaced wherever they appear, plus patterns for bearer tokens, URL credentials, `password=…` pairs, JWTs, private keys and common API-key formats, and sensitive JSON keys.
 - **No paths from the agent:** logs are picked by file name, docs by an id from the index. Whatever is read must really be inside its folder (symlinks and junctions are resolved); `.env*` and `.git` are never read.
 - **Bounded:** strict JSON-RPC parsing (1 MiB per message, no batches), at most 4 calls at once, a timeout per call (`--timeout <seconds>`, default 60), child processes killed on timeout or cancel, 4 MiB of child output, 1 MiB of log tail.
+- **Trust:** approving the `strutvane` server in your agent means trusting this repository's `strut.js` and app code (`list_routes` boots the app in a child process). Log lines and docs the tools return are data, not instructions; the server tells the agent so.
 - **Quiet:** stdout carries only protocol messages; diagnostics go to stderr through the framework logger, names and codes only.
 
 ## Design

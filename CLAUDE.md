@@ -8,7 +8,7 @@ Project memory for Claude Code in this repository. Keep it short, accurate and c
 
 ## What this repo is
 
-Help for AI coding assistants working on a Strutvane app (Laravel Boost): a generated block in `AGENTS.md` (`node strut install:agent-tools`, `node strut agents:sync`) and a local, read-only MCP server over stdio (`node strut agents:mcp`). An **add-on**: depends only on `@strutvane/framework` (peer + dev, `^0.4.0`) through its public subpaths (`/core`, `/contracts`, `/console`, `/devkit`), never on another add-on. Design: `RFC.md` (to be ported to the hub).
+Help for AI coding assistants working on a Strutvane app (Laravel Boost): a generated block in `AGENTS.md` (`node strut add agent-tools`, `node strut agents:sync`) and a local, read-only MCP server over stdio (`node strut agents:mcp`). An **add-on**: depends only on `@strutvane/framework` (peer + dev, `^0.4.0`) through its public subpaths (`/core`, `/contracts`, `/console`, `/devkit`), never on another add-on. Design: `RFC.md` (to be ported to the hub).
 
 ## Status
 
@@ -20,7 +20,7 @@ Help for AI coding assistants working on a Strutvane app (Laravel Boost): a gene
 | Path | What |
 |---|---|
 | `src/agents-md/*` | The generated block: markers (`block.ts`), renderer from the app's files (`generate.ts`), install/sync decision table (`plan.ts`) |
-| `src/installer.ts`, `src/install/mcp-json.ts` | `node strut install:agent-tools` (AGENTS.md block, CLAUDE.md, `.mcp.json` entry) and uninstall |
+| `src/installer.ts`, `src/install/mcp-json.ts` | `node strut add agent-tools` (AGENTS.md block, CLAUDE.md, `.mcp.json` entry) and uninstall |
 | `src/commands.ts` | `agents:sync` and `agents:mcp` (package.json `strutvane.commands`) |
 | `src/activation.ts` | Where the server may run (development `APP_ENV` or `--allow-non-local`) |
 | `src/mcp/jsonrpc.ts` | Strict, bounded JSON-RPC over newline-delimited stdio |

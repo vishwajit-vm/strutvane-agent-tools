@@ -1,6 +1,7 @@
 /**
- * `@strutvane/agent-tools/installer`: what `node strut install:agent-tools` (and
- * `node strut add agent-tools`) does to an app. Declared in package.json `strutvane.installer`.
+ * `@strutvane/agent-tools/installer`: what `node strut add agent-tools` does to an app (the
+ * ecosystem docs call it `install:agent-tools`; framework 0.4.2 runs installers through `add`).
+ * Declared in package.json `strutvane.installer`.
  *
  * Install:
  * 1. adds the generated block to `AGENTS.md` (creating the file when there is none; appending to

@@ -1,7 +1,7 @@
 /**
  * `@strutvane/agent-tools`: help AI coding assistants work on a Strutvane app.
  *
- * Most apps never import this: `node strut install:agent-tools` adds the generated block to
+ * Most apps never import this: `node strut add agent-tools` adds the generated block to
  * `AGENTS.md` and the server to `.mcp.json`, `node strut agents:sync` refreshes the block, and
  * `node strut agents:mcp` runs the read-only MCP server. This entry exposes the building blocks for
  * custom setups and tests: the block renderer and planner, the MCP server and its strict JSON-RPC
