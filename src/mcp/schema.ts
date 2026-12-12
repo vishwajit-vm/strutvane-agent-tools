@@ -80,9 +80,13 @@ export function checkArgs(spec: InputSpec, raw: unknown): CheckResult {
   const issues: string[] = []
   const out: Record<string, string | number | boolean> = {}
   const record = input as Record<string, unknown>
-  for (const key of Object.keys(record)) {
-    if (!Object.hasOwn(spec.properties, key)) issues.push(`${shortKey(key)}: unknown argument`)
-  }
+  // Unknown keys are counted, never echoed: echoing what the caller sent through the redactor
+  // would tell it which of its guesses is a known secret.
+  const unknown = Object.keys(record).filter((key) => !Object.hasOwn(spec.properties, key)).length
+  if (unknown > 0)
+    issues.push(
+      `${unknown} unknown argument${unknown === 1 ? '' : 's'} (allowed: ${Object.keys(spec.properties).join(', ') || 'none'})`,
+    )
   for (const [key, prop] of Object.entries(spec.properties)) {
     if (!Object.hasOwn(record, key) || record[key] === undefined) {
       if (spec.required?.includes(key) === true) issues.push(`${key}: required`)
@@ -117,10 +121,4 @@ function checkValue(prop: PropertySpec, value: unknown): string | undefined {
     case 'boolean':
       return typeof value === 'boolean' ? undefined : 'must be true or false'
   }
-}
-
-/** An unknown key as shown in a message: printable and short. */
-function shortKey(key: string): string {
-  const clean = key.replace(/[^\x20-\x7e]/g, '?')
-  return clean.length > 64 ? `${clean.slice(0, 64)}…` : clean
 }

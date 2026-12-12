@@ -55,6 +55,7 @@ export const DB_URL: string = `${['postgres', '://'].join('')}app:${SECRETS.urlP
 /** The fake `strut.js`: answers `route:list` and `migrate:status` from `.fake-strut-mode`. */
 export const FAKE_STRUT: string = `
 import { existsSync, readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 const mode = existsSync('.fake-strut-mode') ? readFileSync('.fake-strut-mode', 'utf8').trim() : 'ok'
 const command = process.argv[2]
 const env = (key) => {
@@ -65,6 +66,12 @@ const envelope = (data, extra = {}) =>
   process.stdout.write(JSON.stringify({ schemaVersion: 1, ok: true, command, exitCode: 0, data, warnings: [], ...extra }, null, 2) + '\\n')
 process.stderr.write('booting with password ' + env('DB_PASSWORD') + '\\n')
 if (mode === 'hang') setInterval(() => {}, 1000)
+else if (mode === 'grandchild') {
+  // Like the real strut.js: the work runs in a grandchild that shares stdout, and ignores SIGTERM.
+  spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync('grandchild.pid', String(process.pid)); setInterval(() => {}, 1000)"], { stdio: 'inherit' })
+  process.on('SIGTERM', () => {})
+  setInterval(() => {}, 1000)
+}
 else if (mode === 'huge') { const line = 'x'.repeat(65536); for (let i = 0; i < 80; i++) process.stdout.write(line) }
 else if (mode === 'garbage') { process.stdout.write('Segmentation fault\\n'); process.exitCode = 139 }
 else if (mode === 'error') {

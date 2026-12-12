@@ -31,6 +31,10 @@ export const MAX_DOC_FILES = 2_000
 export const MAX_DOC_BYTES: number = 512 * 1024
 /** Deepest folder searched under `docs/` and `ai/`. */
 export const MAX_DEPTH = 6
+/** Most bytes of Markdown indexed in total (memory bound). */
+export const MAX_TOTAL_BYTES: number = 32 * 1024 * 1024
+/** Longest line read as a heading; longer lines are body text. */
+const MAX_HEADING_LINE = 300
 
 const PACKAGE_DIR = /^[a-z0-9][a-z0-9._-]{0,100}$/
 const DOC_FOLDERS = ['docs', 'ai'] as const
@@ -99,10 +103,13 @@ interface Indexed {
  * @example
  * const index = await buildDocsIndex('/srv/shop')
  */
-export async function buildDocsIndex(root: string): Promise<DocsIndex> {
+export async function buildDocsIndex(
+  root: string,
+  redact: (text: string) => string = (text) => text,
+): Promise<DocsIndex> {
   const packages: { name: string; version: string | null }[] = []
   const sections: DocSection[] = []
-  const budget = { files: 0, skipped: 0 }
+  const budget = { files: 0, skipped: 0, bytes: 0 }
   const scope = join(root, 'node_modules', '@strutvane')
   let dirs: string[] = []
   try {
@@ -141,8 +148,14 @@ export async function buildDocsIndex(root: string): Promise<DocsIndex> {
         budget.skipped++
         continue
       }
+      if (budget.bytes + text.length > MAX_TOTAL_BYTES) {
+        budget.skipped++
+        continue
+      }
       budget.files++
-      sections.push(...splitSections(dir, name, version, file, text))
+      budget.bytes += text.length
+      // Redacted before indexing: what can be searched is exactly what can be shown.
+      sections.push(...splitSections(dir, name, version, file, redact(text)))
     }
   }
   return createIndex(packages, sections, budget.skipped)
@@ -232,15 +245,29 @@ export function splitSections(
       if (fence === undefined) fence = fenceMatch[1]
       else if (fence === fenceMatch[1]) fence = undefined
     }
-    const heading = fence === undefined ? /^(#{1,4})\s+(.+?)\s*#*\s*$/.exec(line) : null
-    if (heading !== null) {
+    const heading = fence === undefined ? headingOf(line) : undefined
+    if (heading !== undefined) {
       flush()
-      title = (heading[2] ?? '').slice(0, 200)
+      title = heading.slice(0, 200)
       body = []
     } else body.push(line)
   }
   flush()
   return out
+}
+
+/**
+ * The title of a Markdown heading line (`#` to `####`), or `undefined`. Plain string work, no
+ * backtracking regex: a long line costs one pass.
+ */
+function headingOf(line: string): string | undefined {
+  if (line.length > MAX_HEADING_LINE) return undefined
+  const match = /^#{1,4}[ \t]/.exec(line)
+  if (match === null) return undefined
+  let title = line.slice(match[0].length).trim()
+  while (title.endsWith('#')) title = title.slice(0, -1)
+  title = title.trim()
+  return title === '' ? undefined : title
 }
 
 /** A heading as a URL fragment: lowercase letters, digits and dashes. */

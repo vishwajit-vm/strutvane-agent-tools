@@ -133,7 +133,7 @@ function invalid(id: RequestId | null, code: number, message: string): Incoming 
  * resultLine(1, {}) // '{"jsonrpc":"2.0","id":1,"result":{}}'
  */
 export function resultLine(id: RequestId, result: unknown): string {
-  return JSON.stringify({ jsonrpc: '2.0', id, result })
+  return oneLine(JSON.stringify({ jsonrpc: '2.0', id, result }))
 }
 
 /**
@@ -143,7 +143,19 @@ export function resultLine(id: RequestId, result: unknown): string {
  * errorLine(null, -32700, 'Parse error') // '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}'
  */
 export function errorLine(id: RequestId | null, code: number, message: string): string {
-  return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } })
+  return oneLine(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }))
+}
+
+/**
+ * JSON with the characters some line splitters treat as line breaks (U+0085, U+2028, U+2029)
+ * escaped, so a client that splits lines that way still sees one message per line. JSON.stringify
+ * already escapes CR and LF.
+ */
+function oneLine(json: string): string {
+  return json.replace(
+    /[\u0085\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 }
 
 /** What the splitter found in a chunk. */

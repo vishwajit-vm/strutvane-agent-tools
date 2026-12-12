@@ -15,10 +15,9 @@
  *
  * @module
  */
-import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseEnv } from '../project/env.ts'
-import { KNOWN_FOLDERS, type ProjectFacts, readFacts } from '../project/facts.ts'
+import { KNOWN_FOLDERS, type ProjectFacts, readFacts, readSmall } from '../project/facts.ts'
 import { type ModelInfo, type ResourcesResult, readResources } from '../project/resources.ts'
 
 /** Most models listed. */
@@ -48,13 +47,8 @@ export interface AgentsMdInput {
  * const block = renderBlock(await readAgentsMdInput('/srv/shop'))
  */
 export async function readAgentsMdInput(root: string): Promise<AgentsMdInput> {
-  let example = ''
-  try {
-    const path = join(root, '.env.example')
-    if ((await stat(path)).size <= 256 * 1024) example = await readFile(path, 'utf8')
-  } catch {
-    // No .env.example: no keys to list.
-  }
+  // No .env.example (or one that leads outside the app): no keys to list.
+  const example = (await readSmall(join(root, '.env.example'), 256 * 1024, root)) ?? ''
   return {
     facts: await readFacts(root),
     resources: await readResources(root),

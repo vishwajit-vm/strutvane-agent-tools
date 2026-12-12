@@ -15,14 +15,14 @@
  *
  * @module
  */
-import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { constants as fsConstants, type Stats } from 'node:fs'
+import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type AnyCommand, CliError, defineCommand, EXIT } from '@strutvane/framework/console'
 import { decideServerActivation } from './activation.ts'
 import { readAgentsMdInput, renderBlock } from './agents-md/generate.ts'
 import { AGENTS_FILE, planAgentsMd } from './agents-md/plan.ts'
 import { startAgentServer } from './mcp/start.ts'
-import { isInside } from './paths.ts'
 import { isCode } from './project/resources.ts'
 import type { Spawn } from './project/strut.ts'
 
@@ -60,7 +60,7 @@ export function agentCommands(deps: AgentCommandDeps = {}): AnyCommand[] {
     async run(ctx) {
       const root = await realpath(ctx.requireProject().root)
       const path = join(root, AGENTS_FILE)
-      const existing = await readOwned(root, path)
+      const existing = await readOwned(path)
       const plan = planAgentsMd(existing, renderBlock(await readAgentsMdInput(root)), 'sync')
       if (plan.action === 'broken')
         throw new CliError('agents_md_markers_broken', {
@@ -84,7 +84,12 @@ export function agentCommands(deps: AgentCommandDeps = {}): AnyCommand[] {
         ctx.out.line(`Would ${plan.action === 'create' ? 'create' : 'update'} ${AGENTS_FILE}.`)
         return { data: { file: AGENTS_FILE, action: plan.action, dryRun: true } }
       }
-      await writeFile(path, plan.text, 'utf8')
+      // A new file is created exclusively (`wx`): if something appeared at the path since the
+      // check, the write fails instead of following it.
+      await writeFile(path, plan.text, {
+        encoding: 'utf8',
+        flag: writeFlags(plan.action === 'create'),
+      })
       ctx.out.success(
         plan.action === 'create'
           ? `Created ${AGENTS_FILE}.`
@@ -167,25 +172,38 @@ export function parseTimeout(value: string | undefined): number {
 }
 
 /**
- * `AGENTS.md`'s text, or `undefined` when there is none. A file whose real path leaves the app
- * (a symlink to somewhere else) is refused: sync would otherwise write through it.
+ * `AGENTS.md`'s text, or `undefined` when there is none. Only a plain file is used: a symbolic
+ * link (dangling or not, pointing anywhere) or any other kind of file is refused, because sync
+ * writes the result back to it, and a link could aim that write at a hook, a shell profile or
+ * another project.
  */
-async function readOwned(root: string, path: string): Promise<string | undefined> {
-  let real: string
+async function readOwned(path: string): Promise<string | undefined> {
+  let info: Stats
   try {
-    real = await realpath(path)
+    info = await lstat(path)
   } catch (error) {
     if (isCode(error, 'ENOENT')) return undefined
     throw error
   }
-  if (!isInside(root, real) || !(await stat(real)).isFile())
-    throw new CliError('agents_md_outside', {
+  if (!info.isFile())
+    throw new CliError('agents_md_not_plain', {
       exitCode: EXIT.VALIDATION,
       params: {
-        detail: `${AGENTS_FILE} is a link to a file outside the app, so it is not written. Replace it with a plain file.`,
+        detail: `${AGENTS_FILE} is a link or not a regular file, so it is not written. Replace it with a plain file.`,
       },
     })
-  return readFile(real, 'utf8')
+  return readFile(path, 'utf8')
+}
+
+/**
+ * Open flags for writing AGENTS.md: a new file is created exclusively (it fails if anything
+ * appeared at the path since the check); an existing one is truncated without following a link
+ * swapped in since the check (`O_NOFOLLOW`, where the platform has it).
+ */
+function writeFlags(create: boolean): number {
+  const { O_WRONLY, O_CREAT, O_EXCL, O_TRUNC, O_NOFOLLOW } = fsConstants
+  // O_CREAT on the truncating open too: Windows refuses O_TRUNC without it (EINVAL).
+  return create ? O_WRONLY | O_CREAT | O_EXCL : O_WRONLY | O_CREAT | O_TRUNC | (O_NOFOLLOW ?? 0)
 }
 
 const commands: AnyCommand[] = agentCommands()

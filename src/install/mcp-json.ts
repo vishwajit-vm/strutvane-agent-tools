@@ -27,7 +27,13 @@ export const MCP_SERVER_ENTRY: { readonly command: string; readonly args: readon
 /** What {@link addServer} decided. */
 export type AddServerResult =
   | { readonly status: 'create' | 'added'; readonly text: string }
-  | { readonly status: 'present' }
+  | {
+      readonly status: 'present'
+      /** The entry is exactly this package's (a changed or foreign one is reported). */
+      readonly ours: boolean
+      /** The command the entry runs, printable and bounded, to show the developer. */
+      readonly command: string
+    }
   | { readonly status: 'unreadable' }
 
 /**
@@ -46,7 +52,10 @@ export function addServer(existing: string | undefined): AddServerResult {
   if (parsed === undefined) return { status: 'unreadable' }
   const servers = parsed['mcpServers']
   if (servers !== undefined && !isRecord(servers)) return { status: 'unreadable' }
-  if (servers !== undefined && Object.hasOwn(servers, MCP_SERVER_NAME)) return { status: 'present' }
+  if (servers !== undefined && Object.hasOwn(servers, MCP_SERVER_NAME)) {
+    const entry = servers[MCP_SERVER_NAME]
+    return { status: 'present', ours: isOurs(entry), command: describeCommand(entry) }
+  }
   const next = {
     ...parsed,
     mcpServers: { ...(servers ?? {}), [MCP_SERVER_NAME]: { ...MCP_SERVER_ENTRY } },
@@ -84,7 +93,27 @@ export function removeServer(existing: string | undefined): RemoveServerResult {
   return { status: 'removed', text: serialise(next) }
 }
 
-function isOurs(entry: unknown): boolean {
+/**
+ * The command an entry runs, as one printable line of at most 200 characters (control characters
+ * replaced), for a warning.
+ *
+ * @example
+ * describeCommand({ command: 'node', args: ['strut', 'agents:mcp'] }) // 'node strut agents:mcp'
+ */
+export function describeCommand(entry: unknown): string {
+  if (!isRecord(entry)) return '(not an object)'
+  const command = typeof entry['command'] === 'string' ? entry['command'] : '(no command)'
+  const args = Array.isArray(entry['args']) ? entry['args'].map((a) => String(a)) : []
+  const line = [...[command, ...args].join(' ')]
+    .map((c) =>
+      c.charCodeAt(0) < 0x20 || (c.charCodeAt(0) >= 0x7f && c.charCodeAt(0) <= 0x9f) ? '?' : c,
+    )
+    .join('')
+  return line.length > 200 ? `${line.slice(0, 200)}…` : line
+}
+
+/** `true` when the entry is exactly the one this package writes. */
+export function isOurs(entry: unknown): boolean {
   if (!isRecord(entry)) return false
   const args = entry['args']
   return (

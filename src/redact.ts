@@ -75,7 +75,13 @@ export interface Redactor {
 /** A JWT: three base64url parts, the first two starting with `{"` encoded (`eyJ`). */
 const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g
 const AUTH_VALUE = /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]+/gi
-const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s:@/]+):([^\s@/]+)@/gi
+/**
+ * Credentials in a URL: `scheme://user:password@`, the user possibly empty (`redis://:pw@host`),
+ * the password running to the **last** `@` of the token (an unencoded `@` or `/` in it is still
+ * hidden; when in doubt more is hidden, never less). The scheme is anchored and bounded, so a long
+ * run of scheme characters is not rescanned from every position.
+ */
+const URL_CREDENTIALS = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}:\/\/)([^\s:@/]*):(\S*)@/gi
 /** A PEM private key block (RSA, EC, OpenSSH, PKCS#8, encrypted), or its unterminated start. */
 const PEM_PRIVATE_KEY =
   /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g
@@ -119,8 +125,7 @@ export function createRedactor(options: RedactOptions = {}): Redactor {
     // one longest secret of slack, so a known secret straddling the cut is still found.
     const slack = (secrets[0]?.length ?? 0) + 256
     const head = input.length > max * 2 + slack ? input.slice(0, max * 2 + slack) : input
-    let redacted = head
-    for (const secret of secrets) redacted = redacted.split(secret).join(REDACTED)
+    let redacted = hideKnown(head, secrets)
     redacted = redactPairs(
       redacted
         .replace(PEM_PRIVATE_KEY, REDACTED)
@@ -172,6 +177,33 @@ export function createRedactor(options: RedactOptions = {}): Redactor {
   }
 
   return { value, text, sensitive: isSensitive }
+}
+
+/**
+ * Replace every occurrence of every known secret, overlapping ones included: the covered ranges
+ * are merged first, so two secrets that overlap in the text are hidden together instead of the
+ * second one surviving the first one's replacement.
+ */
+function hideKnown(input: string, secrets: readonly string[]): string {
+  if (secrets.length === 0) return input
+  const ranges: [number, number][] = []
+  for (const secret of secrets) {
+    for (let at = input.indexOf(secret); at !== -1; at = input.indexOf(secret, at + 1))
+      ranges.push([at, at + secret.length])
+  }
+  if (ranges.length === 0) return input
+  ranges.sort((a, b) => a[0] - b[0])
+  let out = ''
+  let copied = 0
+  let end = -1
+  for (const [start, stop] of ranges) {
+    if (start > end) {
+      if (end !== -1) copied = end
+      out += input.slice(copied, start) + REDACTED
+      end = stop
+    } else if (stop > end) end = stop
+  }
+  return out + input.slice(end)
 }
 
 /**

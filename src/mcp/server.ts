@@ -66,6 +66,11 @@ export interface McpServerOptions {
   readonly callTimeoutMs?: number
   /** Writes one message; the server adds the newline. Must not throw (errors are swallowed). */
   readonly write: (text: string) => void
+  /**
+   * Runs before every tool call (for example to re-read which values to hide when the env files
+   * changed). A failure fails that call, never the server.
+   */
+  readonly beforeCall?: () => Promise<void>
 }
 
 interface Running {
@@ -86,6 +91,12 @@ export class McpServer {
   readonly #running = new Map<RequestId, Running>()
   readonly #settled = new Set<Promise<void>>()
   readonly #maxConcurrent: number
+  /**
+   * Calls whose work has not settled yet. A slot is freed when the tool's promise settles, not when
+   * the call is answered: a timed-out or cancelled call keeps its slot until its child process has
+   * really exited, so cancelling in a loop can't pile up work behind the bound.
+   */
+  #slots = 0
   readonly #timeoutMs: number
   #protocolVersion: string | undefined
   #closed = false
@@ -109,7 +120,7 @@ export class McpServer {
 
   /** Calls running now. */
   get inFlight(): number {
-    return this.#running.size
+    return this.#slots
   }
 
   /**
@@ -263,7 +274,7 @@ export class McpServer {
       )
       return
     }
-    if (this.#running.size >= this.#maxConcurrent || this.#closed) {
+    if (this.#slots >= this.#maxConcurrent || this.#closed) {
       this.#send(errorLine(id, RPC_ERROR.BUSY, 'Too many calls in flight; retry shortly.'))
       return
     }
@@ -284,11 +295,19 @@ export class McpServer {
     }, this.#timeoutMs)
     timer.unref?.()
     const started = Date.now()
+    this.#slots++
+    let workStarted = false
+    let release: (() => void) | undefined = () => {
+      this.#slots--
+      release = undefined
+    }
     try {
-      const output = await raceAbort(
-        tool.run(checked.args, { signal: controller.signal }),
-        controller.signal,
-      )
+      await this.#options.beforeCall?.()
+      const work = tool.run(checked.args, { signal: controller.signal })
+      workStarted = true
+      const free = (): void => release?.()
+      work.then(free, free)
+      const output = await raceAbort(work, controller.signal)
       if (running.cancelled) return
       const safe = this.#options.redactor.value(output)
       this.#send(
@@ -320,6 +339,8 @@ export class McpServer {
     } finally {
       clearTimeout(timer)
       this.#running.delete(id)
+      // beforeCall failed before the work started: nothing else will free the slot.
+      if (!workStarted) release?.()
     }
   }
 

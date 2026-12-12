@@ -10,8 +10,9 @@
  *
  * @module
  */
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isInside } from '../paths.ts'
 import { plainEnvValue } from './env.ts'
 import { isRecord } from './resources.ts'
 
@@ -106,11 +107,15 @@ export interface ProjectFacts {
  * @example
  * await readFacts('/srv/shop')
  */
-export async function readFacts(root: string): Promise<ProjectFacts> {
+export async function readFacts(
+  root: string,
+  options: { readonly localEnv?: boolean } = {},
+): Promise<ProjectFacts> {
   const pkg = await readPackageJson(root)
   const folders: string[] = []
   for (const [folder] of KNOWN_FOLDERS) if (await isDir(join(root, folder))) folders.push(folder)
-  const driver = await plainEnvValue(root, 'DB_CONNECTION')
+  // `.env` differs per machine: deterministic output (AGENTS.md) reads .env.example only.
+  const driver = await plainEnvValue(root, 'DB_CONNECTION', options.localEnv !== true)
   return {
     name: pkg !== undefined && typeof pkg['name'] === 'string' ? pkg['name'].slice(0, 214) : null,
     packages: await packageFacts(root, pkg),
@@ -139,7 +144,7 @@ export async function readFacts(root: string): Promise<ProjectFacts> {
 
 /** Parsed `package.json`, or `undefined` when missing, too big or not an object. */
 export async function readPackageJson(root: string): Promise<Record<string, unknown> | undefined> {
-  const text = await readSmall(join(root, 'package.json'), MAX_PACKAGE_JSON_BYTES)
+  const text = await readSmall(join(root, 'package.json'), MAX_PACKAGE_JSON_BYTES, root)
   if (text === undefined) return undefined
   try {
     const parsed: unknown = JSON.parse(text)
@@ -248,9 +253,18 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
-/** A regular file of at most `max` bytes, as UTF-8; `undefined` otherwise. */
-export async function readSmall(path: string, max: number): Promise<string | undefined> {
+/**
+ * A regular file of at most `max` bytes, as UTF-8; `undefined` otherwise. With `root`, the file's
+ * real path must also stay inside the real `root` (a link out of the app is not followed).
+ */
+export async function readSmall(
+  path: string,
+  max: number,
+  root?: string,
+): Promise<string | undefined> {
   try {
+    if (root !== undefined && !isInside(await realpath(root), await realpath(path)))
+      return undefined
     const info = await stat(path)
     if (!info.isFile() || info.size > max) return undefined
     return await readFile(path, 'utf8')

@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest'
 import { buildDocsIndex } from '../src/docs/index-docs.ts'
 import { INSTRUCTIONS, packageVersion, startAgentServer } from '../src/mcp/start.ts'
 import type { ToolDefinition } from '../src/mcp/tool.ts'
+import { knownSecrets } from '../src/project/env.ts'
 import { runStrut } from '../src/project/strut.ts'
+import { createRedactor } from '../src/redact.ts'
 import type { ToolsContext } from '../src/tools/context.ts'
 import { createTools } from '../src/tools/index.ts'
 import { tail } from '../src/tools/logs.ts'
@@ -32,6 +34,7 @@ async function contextFor(root: string): Promise<ToolsContext> {
     appEnv: 'local',
     strut: (args, signal) => runStrut({ root: real, args, signal, timeoutMs: 20_000 }),
     docs: () => buildDocsIndex(real),
+    redactor: createRedactor({ secrets: await knownSecrets(real) }),
   }
 }
 
@@ -249,7 +252,7 @@ describe('read_logs', () => {
     appendFileSync(path, `${'y'.repeat(5_000)}\n`)
     const lines = await tail(path, 5)
     expect(lines).toHaveLength(5)
-    expect(lines.at(-1)).toMatch(/^y{2000}…$/)
+    expect(lines.at(-1)).toBe('y'.repeat(5_000))
     expect(lines[0]).toMatch(/^line 2996 é /)
     const many = await tail(path, 200_000)
     expect(many.length).toBeLessThan(3_000)

@@ -10,8 +10,9 @@
  *
  * @module
  */
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isInside } from '../paths.ts'
 
 /** Where the framework writes the description of the app's resources. */
 export const RESOURCES_FILE = '.strutvane/resources.json'
@@ -98,6 +99,8 @@ export async function readResources(root: string): Promise<ResourcesResult> {
   try {
     const info = await stat(path)
     if (!info.isFile()) return { status: 'invalid', reason: `${RESOURCES_FILE} is not a file` }
+    if (!isInside(await realpath(root), await realpath(path)))
+      return { status: 'invalid', reason: `${RESOURCES_FILE} leads outside the app` }
     if (info.size > MAX_RESOURCES_BYTES)
       return { status: 'invalid', reason: `${RESOURCES_FILE} is larger than 8 MiB` }
     text = await readFile(path, 'utf8')

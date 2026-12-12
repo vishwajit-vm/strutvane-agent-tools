@@ -85,6 +85,49 @@ export interface RunStrutOptions {
   readonly spawn?: Spawn
   /** Called with the number of stderr bytes the child wrote (for a debug log). */
   readonly onStderr?: (bytes: number) => void
+  /** Ends the child's whole process tree (tests pass a fake). Default {@link killTree}. */
+  readonly killTree?: (pid: number, force: boolean) => void
+}
+
+/** How long a stopped child gets to exit after the polite signal, before it is forced. */
+export const KILL_GRACE_MS = 2_000
+
+/**
+ * End a child **and everything it started**. `strut.js` runs the framework CLI as a grandchild (and
+ * in Docker mode, `docker compose exec`), so signalling the direct child alone would leave the
+ * process that boots the app, holds the database pools and owns the stdout pipe running.
+ *
+ * - POSIX: the child is spawned in its own process group (`detached`), and the group is signalled:
+ *   `SIGTERM`, then `SIGKILL` when `force`.
+ * - Windows: `taskkill /T /F` (the tree, forced, at the first call: see below), run by absolute
+ *   path (never looked up in the app folder) and without a shell.
+ *
+ * Errors (the process already gone) are ignored.
+ *
+ * @example
+ * killTree(child.pid, false)
+ */
+export function killTree(pid: number, force: boolean): void {
+  if (process.platform === 'win32') {
+    const taskkill = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'taskkill.exe')
+    // Always /F: a console process has no polite stop on Windows, and a polite attempt that ends
+    // only the parent would orphan its children, which /T can then no longer find.
+    const args = ['/PID', String(pid), '/T', '/F']
+    try {
+      nodeSpawn(taskkill, args, { stdio: 'ignore', shell: false, windowsHide: true }).on(
+        'error',
+        () => undefined,
+      )
+    } catch {
+      // Nothing more to do: the call still settles (see runStrut).
+    }
+    return
+  }
+  try {
+    process.kill(-pid, force ? 'SIGKILL' : 'SIGTERM')
+  } catch {
+    // Already gone.
+  }
 }
 
 /**
@@ -121,6 +164,8 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
           stdio: ['ignore', 'pipe', 'pipe'],
           shell: false,
           windowsHide: true,
+          // Its own process group on POSIX, so the whole tree can be ended (killTree).
+          detached: process.platform !== 'win32',
         },
       )
     } catch {
@@ -135,13 +180,24 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
       if (stderrBytes > 0) options.onStderr?.(stderrBytes)
       resolve(result)
     }
-    // Stop the child and remember why; the answer is given when it has exited.
+    // Stop the whole tree and remember why; the answer is given when it has exited. The caller
+    // keeps its concurrency slot until then, so stopped work can't pile up behind the bound.
+    const kill = options.killTree ?? killTree
     const stop = (result: StrutResult): void => {
       if (outcome !== undefined) return
       outcome = result
-      child.kill()
-      // A child that ignores the signal must not hold the call open.
-      setTimeout(() => finish(result), 2_000).unref()
+      const pid = child.pid
+      if (pid === undefined) {
+        finish(result)
+        return
+      }
+      kill(pid, false)
+      setTimeout(() => {
+        if (settled) return
+        kill(pid, true)
+        // A tree that survives even that (or keeps the pipe open) must not hold the call forever.
+        setTimeout(() => finish(result), KILL_GRACE_MS).unref()
+      }, KILL_GRACE_MS).unref()
     }
     const onAbort = (): void => stop(failure('cancelled', 'The call was cancelled.'))
     const timer = setTimeout(
@@ -189,7 +245,8 @@ export async function runStrut(options: RunStrutOptions): Promise<StrutResult> {
  * readEnvelope('{"schemaVersion":1,"ok":true,"data":{"x":1},"exitCode":0}', 0) // { ok: true, data: { x: 1 }, exitCode: 0 }
  */
 export function readEnvelope(stdout: string, exitCode: number): StrutResult {
-  const starts = [...stdout.matchAll(/\{\s*"schemaVersion"\s*:/g)].map((m) => m.index)
+  // Only the last few candidates: parsing from every match to the end would be quadratic.
+  const starts = [...stdout.matchAll(/\{\s*"schemaVersion"\s*:/g)].map((m) => m.index).slice(-3)
   for (let i = starts.length - 1; i >= 0; i--) {
     const start = starts[i] ?? 0
     let parsed: unknown

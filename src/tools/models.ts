@@ -42,6 +42,8 @@ async function files(
   root: string,
   model: string,
 ): Promise<{ model: string | null; policy: string | null }> {
+  // The name comes from a file: only a plain identifier is turned into a path.
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,127}$/.test(model)) return { model: null, policy: null }
   const base = kebabCase(model)
   const modelFile = `app/models/${base}.ts`
   const policyFile = `app/policies/${base}.policy.ts`

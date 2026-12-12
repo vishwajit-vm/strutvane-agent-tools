@@ -7,12 +7,13 @@
 import type { DocsIndex } from '../docs/index-docs.ts'
 import { ToolError } from '../mcp/tool.ts'
 import type { StrutResult } from '../project/strut.ts'
+import type { Redactor } from '../redact.ts'
 
 /**
  * The tools' context.
  *
  * @example
- * const context: ToolsContext = { root, appEnv: 'local', strut: (args, signal) => runStrut({ root, args, signal }), docs: () => buildDocsIndex(root) }
+ * const context: ToolsContext = { root, appEnv: 'local', strut: (args, signal) => runStrut({ root, args, signal }), docs: () => buildDocsIndex(root), redactor }
  */
 export interface ToolsContext {
   /** The app root, a real absolute path. */
@@ -23,6 +24,12 @@ export interface ToolsContext {
   readonly strut: (args: readonly string[], signal: AbortSignal) => Promise<StrutResult>
   /** The offline docs index (built on first use, then cached). */
   readonly docs: () => Promise<DocsIndex>
+  /**
+   * The server's redactor. Tools that filter (`contains`, `path`, `name`) or cut text apply it
+   * **first**, so a filter can't be used to test guesses against hidden values, and a cut can't
+   * split a secret before it is recognised.
+   */
+  readonly redactor: Redactor
 }
 
 /**

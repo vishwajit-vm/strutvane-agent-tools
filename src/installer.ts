@@ -62,13 +62,18 @@ export const installer: DevkitInstaller = {
     )
     if (mcp.status === 'create' || mcp.status === 'added')
       await ctx.fs.write(MCP_JSON_FILE, mcp.text, { overwrite: true })
+    else if (mcp.status === 'present' && !mcp.ours)
+      ctx.log.warn(
+        `${MCP_JSON_FILE} already has a "strutvane" server, kept as it is. It runs: ${mcp.command}. This package's server is node strut agents:mcp: check the entry before you approve it in your coding agent.`,
+      )
     else if (mcp.status === 'unreadable')
       ctx.log.warn(
         `${MCP_JSON_FILE} is not a JSON object with an "mcpServers" object, so it was not changed. Add by hand: "strutvane": { "command": "node", "args": ["strut", "agents:mcp"] } under "mcpServers".`,
       )
-    ctx.log.info(
-      'Coding agents that read .mcp.json (Claude Code and others) will offer the read-only "strutvane" MCP server. It runs only with APP_ENV=local, development, testing or test.',
-    )
+    if (mcp.status !== 'unreadable' && (mcp.status !== 'present' || mcp.ours))
+      ctx.log.info(
+        'Coding agents that read .mcp.json (Claude Code and others) will offer the read-only "strutvane" MCP server (node strut agents:mcp, which runs this project\'s own CLI). It runs only with APP_ENV=local, development, testing or test.',
+      )
   },
   async uninstall(ctx: DevkitInstallContext): Promise<void> {
     if (await ctx.fs.exists(AGENTS_FILE)) {

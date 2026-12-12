@@ -21,7 +21,7 @@ export function appInfoTool(context: ToolsContext): ToolDefinition {
       'Overview of this Strutvane app: name, APP_ENV, Node version, installed @strutvane/* packages with versions, database driver, which conventional folders exist (models, policies, migrations, routes, config…), config and route files, and npm scripts. Call this first.',
     input: { properties: {} },
     async run() {
-      const facts = await readFacts(context.root)
+      const facts = await readFacts(context.root, { localEnv: true })
       const what = new Map(KNOWN_FOLDERS)
       return {
         name: facts.name,

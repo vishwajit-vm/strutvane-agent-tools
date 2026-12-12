@@ -15,12 +15,14 @@
  * @module
  */
 import type { Dirent } from 'node:fs'
-import { open, readdir, stat } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { open, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ToolDefinition } from '../mcp/tool.ts'
 import { ToolError } from '../mcp/tool.ts'
-import { PathRefusedError, resolveInside } from '../paths.ts'
+import { isInside, PathRefusedError, resolveInside } from '../paths.ts'
 import { isCode } from '../project/resources.ts'
+import type { Redactor } from '../redact.ts'
 import type { ToolsContext } from './context.ts'
 
 /** A log file name: no folders, no dot files, ends in `.log`. */
@@ -80,29 +82,48 @@ export function readLogsTool(context: ToolsContext): ToolDefinition {
           'log_not_found',
           'No log file with that name. Call read_logs without file to see the files.',
         )
-      let path: string
-      try {
-        path = await resolveInside(dir, wanted)
-      } catch (error) {
-        if (error instanceof PathRefusedError)
-          throw new ToolError(
-            'path_refused',
-            'That log file leads outside storage/logs and is not read.',
-          )
-        throw error
-      }
+      const path = await checkedLogPath(context.root, dir, wanted)
       const count = typeof args['lines'] === 'number' ? args['lines'] : 50
       const contains = typeof args['contains'] === 'string' ? args['contains'].toLowerCase() : ''
-      const lines = (await tail(path, contains === '' ? count : MAX_LINES * 5))
-        .filter((line) => contains === '' || line.toLowerCase().includes(contains))
+      // Redact each whole line first, then filter and cut: a filter on raw text would let a caller
+      // test guesses against hidden values, and a cut could split a secret before it is seen.
+      const entries = (await tail(path, contains === '' ? count : MAX_LINES * 5))
+        .map((line) => entry(line, context.redactor))
+        .filter(
+          (shown) =>
+            contains === '' ||
+            (typeof shown === 'string' ? shown : JSON.stringify(shown))
+              .toLowerCase()
+              .includes(contains),
+        )
         .slice(-count)
-      return {
-        files: files.map((f) => f.name).sort(),
-        file: wanted,
-        entries: lines.map(entry),
-      }
+      return { files: files.map((f) => f.name).sort(), file: wanted, entries }
     },
   }
+}
+
+/**
+ * The real path of the log file `name` in `dir`, checked: `storage/logs` itself must really be
+ * inside the app (not a link to `/var/log`), the file must stay inside it, and it must be a
+ * regular file with one link (not a FIFO, a device, or a hard link to another file).
+ */
+async function checkedLogPath(root: string, dir: string, name: string): Promise<string> {
+  const refused = (): ToolError =>
+    new ToolError(
+      'path_refused',
+      'That log file is not a plain file inside storage/logs, so it is not read.',
+    )
+  let path: string
+  try {
+    if (!isInside(await realpath(root), await realpath(dir))) throw refused()
+    path = await resolveInside(dir, name)
+  } catch (error) {
+    if (error instanceof PathRefusedError || error instanceof ToolError) throw refused()
+    throw error
+  }
+  const info = await stat(path)
+  if (!info.isFile() || info.nlink > 1) throw refused()
+  return path
 }
 
 /** Log files in `dir`: regular files (or links) with a valid name, newest first. */
@@ -129,15 +150,19 @@ async function logFiles(dir: string): Promise<{ readonly name: string; readonly 
 
 /**
  * The last `count` lines of a file, reading backwards in chunks up to {@link MAX_TAIL_BYTES}.
- * Lines are cut at {@link MAX_LINE_CHARS}; a partial first line (cut by the byte limit) is dropped.
+ * Lines are returned whole (the caller redacts, then cuts); a partial first line (cut by the byte
+ * limit) is dropped. Opened non-blocking and checked to be a regular file before reading, so a
+ * FIFO swapped in after the check can't block a worker thread.
  *
  * @example
  * await tail('/srv/shop/storage/logs/strutvane.log', 50)
  */
 export async function tail(path: string, count: number): Promise<string[]> {
-  const handle = await open(path, 'r')
+  const handle = await open(path, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0))
   try {
-    const size = (await handle.stat()).size
+    const info = await handle.stat()
+    if (!info.isFile()) return []
+    const size = info.size
     let position = size
     const chunks: Buffer[] = []
     let read = 0
@@ -155,24 +180,25 @@ export async function tail(path: string, count: number): Promise<string[]> {
     // Decoded once, so a character split across two chunks stays whole.
     let lines = Buffer.concat(chunks).toString('utf8').split(/\r?\n/)
     if (position > 0) lines = lines.slice(1)
-    return lines
-      .filter((line) => line.trim() !== '')
-      .slice(-count)
-      .map((line) => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line))
+    return lines.filter((line) => line.trim() !== '').slice(-count)
   } finally {
     await handle.close()
   }
 }
 
-/** A JSON object line as an object, anything else as text. */
-function entry(line: string): unknown {
+/**
+ * One line as shown: a JSON object line as a redacted object (sensitive keys caught by name),
+ * anything else as redacted text cut at {@link MAX_LINE_CHARS} (after redaction).
+ */
+function entry(line: string, redactor: Redactor): unknown {
   if (line.startsWith('{')) {
     try {
       const parsed: unknown = JSON.parse(line)
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed))
+        return redactor.value(parsed)
     } catch {
       // Not JSON after all: returned as text.
     }
   }
-  return line
+  return redactor.text(line, MAX_LINE_CHARS)
 }

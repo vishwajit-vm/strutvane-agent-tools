@@ -110,6 +110,8 @@ describe('.mcp.json editing', () => {
   it('handles every shape', () => {
     expect(addServer('{"mcpServers":{"strutvane":{"command":"mine"}}}')).toEqual({
       status: 'present',
+      ours: false,
+      command: 'mine',
     })
     expect(addServer('{"mcpServers":[]}')).toEqual({ status: 'unreadable' })
     expect(addServer('[]')).toEqual({ status: 'unreadable' })

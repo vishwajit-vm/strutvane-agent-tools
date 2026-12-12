@@ -1,7 +1,8 @@
 /**
  * `list_routes`: the app's routes, from `node strut route:list --json` in a child process.
  *
- * The filters are applied here, to the result: nothing the agent sends is passed to the child.
+ * The filters are applied here, to the redacted result: nothing the agent sends is passed to the
+ * child, and nothing hidden can be probed through a filter.
  *
  * @module
  */
@@ -65,6 +66,9 @@ export function listRoutesTool(context: ToolsContext): ToolDefinition {
       const rows = data['routes']
         .map(toRow)
         .filter((row): row is RouteRow => row !== undefined)
+        // Redacted before filtering: a filter on raw text would let a caller test guesses against
+        // a hidden value (a token in a webhook path, say) one character at a time.
+        .map((row) => context.redactor.value(row) as RouteRow)
         .filter(
           (row) =>
             (path === undefined || row.uri.includes(path)) &&
