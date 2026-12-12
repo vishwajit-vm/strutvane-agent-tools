@@ -11,7 +11,7 @@
   checks before a gate is accepted; the project lead approves the staged release.
 -->
 
-Package: (name) · Version: (version) · Last reviewed: (YYYY-MM-DD)
+Package: @strutvane/agent-tools · Version: 0.0.0 (0.1.0 pending, changeset added) · Last reviewed: 2026-12-13 (no gate checked yet; local gate results in NEXT.md)
 
 | Gate | What must be true (summary; docs/19 is the source) | Checked by | Status | Evidence | Date |
 |---|---|---|---|---|---|
