@@ -9,6 +9,7 @@
 - **Lockfile:** every `resolved` is `https://registry.npmjs.org` (284 entries).
 - **Synced files:** identical to strutvane-tooling `origin/main` c7c8497 `canonical/`. tooling `manifest.json` has **no `agent-tools` target yet** (not added here).
 - **Gate (2026-12-23, after the marking, branch `feat/agent-tools-0.1-fw058`):** `npm ci`, then `npm run ci` 3× in a row, exit 0 each: **193 passed** every run, coverage 96.6 / 92.52 / 97.4 / 97.56 each run, build OK; `npm audit --omit=dev --audit-level=high` 0 vulnerabilities. (Also 3× green with the same numbers before the marking.)
+- **CI on PR #2 found a stale test (fixed):** `agents:sync` with `AGENTS.md` as a symbolic link expected the old code `agents_md_outside`; since the hardening, every link is refused earlier as `agents_md_not_plain` (exit 3). The test only runs where file links can be made (CI's Linux, macOS and Windows; not this laptop's Windows without developer mode), so the local gate never ran it. Test-only fix, pushed at the 03:20 deadline without a fresh local 3× run: GitHub CI is its verification.
 - **PR:** opened from the one-commit branch `feat/agent-tools-0.1-fw058` (same tree, parent `main`); the full history stays on `feat/agent-tools-0.1`.
 - **Next:** the lead accepts RFC-0019 (hub#49) and sets up the npm trusted publisher; add the tooling target; then merge the PR, set `RELEASE_ENABLED`, then the version PR (never before).
 

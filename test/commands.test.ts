@@ -94,8 +94,10 @@ describe('agents:sync', () => {
     } catch {
       return // No file links without developer mode on Windows.
     }
+    // Any link is refused before its target is looked at (no write can follow it out of the app).
     await expect(sync.run(context({ root: other }).ctx)).rejects.toMatchObject({
-      code: 'agents_md_outside',
+      code: 'agents_md_not_plain',
+      exitCode: 3,
     })
     expect(readFileSync(outside, 'utf8')).toBe('do not touch\n')
   })
