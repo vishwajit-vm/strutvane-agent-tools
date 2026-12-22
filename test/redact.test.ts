@@ -61,7 +61,7 @@ describe('createRedactor: patterns', () => {
     ['Bearer abc.def.ghi', 'Bearer [REDACTED]'],
     ['basic dXNlcjpwYXNz', 'basic [REDACTED]'],
     [piece('postgres', '://app:pw-123@db/app'), piece('postgres', '://app:[REDACTED]@db/app')],
-    ['password=hunter2 next', 'password=[REDACTED] next'],
+    ['password=hunter2 next', 'password=[REDACTED] next'], // trufflehog:ignore
     ['{"apiKey":"zzz"}', '{"apiKey":[REDACTED]}'],
     ['(token)=(abc)', '(token)=[REDACTED])'],
   ])('%s', (input, expected) => {

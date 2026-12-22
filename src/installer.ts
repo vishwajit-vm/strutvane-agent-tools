@@ -1,6 +1,7 @@
 /**
  * `@strutvane/agent-tools/installer`: what `node strut add agent-tools` does to an app (the
- * ecosystem docs call it `install:agent-tools`; framework 0.4.2 runs installers through `add`).
+ * same installer runs as `node strut install:agent-tools` once the package is installed, from framework
+ * 0.5.0; framework 0.4 runs installers through `add` only).
  * Declared in package.json `strutvane.installer`.
  *
  * Install:

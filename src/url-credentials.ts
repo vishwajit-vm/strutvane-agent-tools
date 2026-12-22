@@ -1,5 +1,5 @@
 /**
- * Find the passwords inside URLs (`scheme://user:password@host`) in free text, in one linear pass.
+ * Find the passwords inside URLs (`scheme://user:password@host`) in free text, in one linear pass. // trufflehog:ignore
  *
  * Used twice: by the env reader, to learn each URL password as a known secret, and by the
  * redactor, to hide URL passwords it has never seen. A regular expression is not used on purpose:
@@ -7,9 +7,9 @@
  * hostile input (`a://:a://:…`), and the redactor scans whole documents.
  *
  * Rules (when in doubt, more is hidden, never less):
- * - the user may be empty (`redis://:password@cache`);
+ * - the user may be empty (`redis://:password@cache`); // trufflehog:ignore
  * - the password runs to the **last** `@` of its URL, so an unencoded `@` or `/` in it is covered;
- * - one token may hold several URLs (`redis://:a@h1,redis://:b@h2`): each ends where the next
+ * - one token may hold several URLs (`redis://:a@h1,redis://:b@h2`): each ends where the next // trufflehog:ignore
  *   one's scheme starts (or at a `,` / `;` before it), and each password is found;
  * - a URL ends at whitespace.
  *
@@ -34,7 +34,7 @@ export interface CredentialSpan {
  * Every URL password in `text`, as index ranges, in order (see the module docs).
  *
  * @example
- * const text = 'redis://:s3cret-pw@cache:6379'
+ * const text = 'redis://:s3cret-pw@cache:6379' // trufflehog:ignore
  * credentialSpans(text).map((s) => text.slice(s.start, s.end)) // ['s3cret-pw']
  */
 export function credentialSpans(text: string): CredentialSpan[] {
@@ -86,7 +86,7 @@ export function credentialSpans(text: string): CredentialSpan[] {
  * The URL passwords in `text`, raw and percent-decoded (drivers often print the decoded form).
  *
  * @example
- * urlPasswords('redis://:p%40ss-word@cache') // ['p%40ss-word', 'p@ss-word']
+ * urlPasswords('redis://:p%40ss-word@cache') // ['p%40ss-word', 'p@ss-word'] // trufflehog:ignore
  */
 export function urlPasswords(text: string): string[] {
   const out = new Set<string>()
@@ -112,7 +112,7 @@ export function urlPasswords(text: string): string[] {
  * `text` with every URL password replaced by `replacement`.
  *
  * @example
- * hideUrlCredentials('postgres://app:pw-123@db/app', '[REDACTED]') // 'postgres://app:[REDACTED]@db/app'
+ * hideUrlCredentials('postgres://app:pw-123@db/app', '[REDACTED]') // 'postgres://app:[REDACTED]@db/app' // trufflehog:ignore
  */
 export function hideUrlCredentials(text: string, replacement: string): string {
   const spans = credentialSpans(text)

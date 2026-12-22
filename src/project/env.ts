@@ -100,7 +100,7 @@ const isSensitiveKey = sensitiveKeyMatcher([
  *
  * @example
  * isSecretKey('DB_PASSWORD', 'x')                 // true
- * isSecretKey('DB_URL', 'postgres://a:b@db/app') // true (credentials in the value)
+ * isSecretKey('DB_URL', 'postgres://a:b@db/app') // true (credentials in the value) // trufflehog:ignore
  * isSecretKey('APP_NAME', 'Shop')                // false
  */
 export function isSecretKey(key: string, value?: string): boolean {
@@ -118,7 +118,7 @@ export { urlPasswords }
  * of any credential URL (it may appear on its own elsewhere).
  *
  * @example
- * secretValues(parseEnv('DB_PASSWORD=hunter2-hunter2\nAPP_NAME=Shop')) // ['hunter2-hunter2']
+ * secretValues(parseEnv('DB_PASSWORD=hunter2-hunter2\nAPP_NAME=Shop')) // ['hunter2-hunter2'] // trufflehog:ignore
  */
 export function secretValues(values: ReadonlyMap<string, string>): string[] {
   const out: string[] = []

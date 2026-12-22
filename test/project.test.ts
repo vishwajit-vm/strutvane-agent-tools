@@ -56,7 +56,7 @@ describe('secrets from env files', () => {
     const values = secretValues(
       parseEnv(
         [
-          'DB_PASSWORD=longenough1',
+          'DB_PASSWORD=longenough1', // trufflehog:ignore
           'APP_KEY=abc',
           'APP_NAME=ShopName',
           `DB_URL=${'mysql'}://u:${pw}@h/db`,

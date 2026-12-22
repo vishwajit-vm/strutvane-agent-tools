@@ -100,7 +100,7 @@ const PAIR_VALUE = /"[^"]*"|'[^']*'|[^\s,;&)}\]]+/y
  * Create a redactor (see the module docs).
  *
  * @example
- * createRedactor().text('login failed: password=hunter2') // 'login failed: password=[REDACTED]'
+ * createRedactor().text('login failed: password=hunter2') // 'login failed: password=[REDACTED]' // trufflehog:ignore
  */
 export function createRedactor(options: RedactOptions = {}): Redactor {
   const isSensitive = sensitiveKeyMatcher([...DEFAULT_SENSITIVE_KEYS, ...(options.extraKeys ?? [])])

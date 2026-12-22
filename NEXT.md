@@ -1,5 +1,17 @@
 # NEXT: `feat/agent-tools-0.1` (@strutvane/agent-tools 0.1)
 
+## 2026-12-23: brought up to framework 0.5.8 (`latest`)
+
+- **Changed:** dev `@strutvane/framework` 0.4.2 → **0.5.8**; peer, `strutvane.framework` and `strutvane.compat` `^0.4.0` → `^0.4.0 || ^0.5.0`. No type error, test failure or deprecation warning with 0.5.8, so no code change was needed; `^0.4.0` stays because the code is the same that was gated against 0.4.2.
+- **`install:<name>` gap resolved upstream:** framework 0.5.0 runs an installed package's installer as `node strut install:agent-tools`. README, `src/installer.ts`'s doc and RFC §9's row now say so (the hub draft RFC-0019 in hub#49 still has the old row; not edited here).
+- **Other RFC §9 gaps in 0.5.8:** `redactString` is exported from `@strutvane/framework/log` (not `/core`); not swapped, because `src/redact.ts` also handles known secret values and URL credentials, so it is not a like-for-like swap. `migrationStatus` exported from `/database` takes a connection and a replay, not an app root, so `migration_status` keeps the child process. `JsonEnvelope`, `readAppMetadata`/`appModels`, a route-list API and `strutvane.docs` still don't exist.
+- **Secrets scan:** example credentials in TSDoc examples and two tests now carry `// trufflehog:ignore` (the CI secrets scan reads every commit of a PR).
+- **Lockfile:** every `resolved` is `https://registry.npmjs.org` (284 entries).
+- **Synced files:** identical to strutvane-tooling `origin/main` c7c8497 `canonical/`. tooling `manifest.json` has **no `agent-tools` target yet** (not added here).
+- **Gate (2026-12-23, after the marking, branch `feat/agent-tools-0.1-fw058`):** `npm ci`, then `npm run ci` 3× in a row, exit 0 each: **193 passed** every run, coverage 96.6 / 92.52 / 97.4 / 97.56 each run, build OK; `npm audit --omit=dev --audit-level=high` 0 vulnerabilities. (Also 3× green with the same numbers before the marking.)
+- **PR:** opened from the one-commit branch `feat/agent-tools-0.1-fw058` (same tree, parent `main`); the full history stays on `feat/agent-tools-0.1`.
+- **Next:** the lead accepts RFC-0019 (hub#49) and sets up the npm trusted publisher; add the tooling target; then merge the PR, set `RELEASE_ENABLED`, then the version PR (never before).
+
 Last updated 2026-12-13 ~05:00 IST by an agent (account A coordinator's sub-agent). Pushed to `origin/feat/agent-tools-0.1`.
 
 ## Done

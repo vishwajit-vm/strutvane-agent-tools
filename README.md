@@ -17,7 +17,7 @@
 node strut add agent-tools        # installs the package, then runs its installer
 ```
 
-(`node strut add` installs the package and runs its installer; with the package already installed it only runs the installer. The ecosystem docs also name this `node strut install:agent-tools`, which framework 0.4.2 does not provide as a command yet.)
+(`node strut add` installs the package and runs its installer; with the package already installed it only runs the installer. With the package already installed, `node strut install:agent-tools` runs the same installer (framework 0.5.0 and later; framework 0.4 has only `node strut add`).)
 
 The installer:
 
