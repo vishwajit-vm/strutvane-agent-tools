@@ -14,8 +14,7 @@ export const LOCAL_ENVIRONMENTS: readonly string[] = ['local', 'development', 't
 
 /** The decision. */
 export type ServerActivation =
-  | { readonly run: true; readonly warn: boolean }
-  | { readonly run: false; readonly reason: string }
+  { readonly run: true; readonly warn: boolean } | { readonly run: false; readonly reason: string }
 
 /**
  * Decide whether the server may start.
