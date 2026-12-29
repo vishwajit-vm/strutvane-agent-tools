@@ -4,7 +4,7 @@
 
 **npm:** [`@strutvane/agent-tools`](https://www.npmjs.com/package/@strutvane/agent-tools) · **Changelog:** [CHANGELOG.md](CHANGELOG.md) · **Docs:** [strutvane-docs.vercel.app](https://strutvane-docs.vercel.app/)
 
-> **Status: 0.1 in development** (branch `feat/agent-tools-0.1`, not on npm yet).
+> **Status:** 0.1.0 is released on npm; changes are listed in the [CHANGELOG](CHANGELOG.md).
 
 **Help for AI coding assistants** working on a [Strutvane](https://github.com/vishwajit-vm/strutvane) app, in the spirit of Laravel Boost: an `AGENTS.md` that describes *your* app, and a local, read-only MCP server that lets Claude Code, Cursor, VS Code, Codex and other MCP clients ask the app about itself instead of guessing.
 
