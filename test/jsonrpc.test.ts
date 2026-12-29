@@ -2,7 +2,7 @@
  * The strict JSON-RPC reader and the line splitter, with fuzzing: any input gives a known result
  * kind and never throws; splitting a stream at any points gives the same lines.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   errorLine,
@@ -71,9 +71,9 @@ describe('parseMessage', () => {
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
   })
 
-  it('never throws, whatever the line (fuzz)', () => {
+  it('never throws, whatever the line (fuzz)', async () => {
     const kinds = new Set(['request', 'notification', 'response', 'invalid'])
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.string(),
@@ -84,7 +84,7 @@ describe('parseMessage', () => {
       ),
       { numRuns: 2_000 },
     )
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.record(
           {
@@ -140,8 +140,8 @@ describe('LineSplitter', () => {
     expect(MAX_LINE_CHARS).toBe(1024 * 1024)
   })
 
-  it('gives the same lines however the stream is chunked (fuzz)', () => {
-    fc.assert(
+  it('gives the same lines however the stream is chunked (fuzz)', async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.string({ maxLength: 30 }).map((t) => t.replace(/[\r\n]/g, '')),

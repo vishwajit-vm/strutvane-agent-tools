@@ -3,7 +3,7 @@
  * (concurrency, timeout, cancel, shutdown), redaction at the boundary, and fuzzing: whatever
  * arrives on stdin, every line written is one JSON-RPC 2.0 message.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { RPC_ERROR } from '../src/mcp/jsonrpc.ts'
 import {
@@ -383,7 +383,7 @@ describe('serve', () => {
 
   it('writes only JSON-RPC lines whatever arrives (fuzz)', async () => {
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(
           fc.oneof(
             fc.string({ maxLength: 200 }),

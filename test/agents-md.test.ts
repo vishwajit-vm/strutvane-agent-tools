@@ -2,7 +2,7 @@
  * The generated `AGENTS.md` block: markers, every case of the plan table (RFC §3), line endings,
  * deterministic output, no values, and names that try to break out of the block.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   applyBlock,
@@ -69,8 +69,8 @@ describe('block markers', () => {
     expect(removeBlock('no block')).toBe('no block')
   })
 
-  it('never touches text outside the markers (property)', () => {
-    fc.assert(
+  it('never touches text outside the markers (property)', async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), fc.string(), (before, after, body) => {
         fc.pre(
           !before.includes('strutvane:agent-tools') && !after.includes('strutvane:agent-tools'),
