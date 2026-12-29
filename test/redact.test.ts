@@ -3,7 +3,7 @@
  * random secrets in random text and check they never come out.
  */
 import { REDACTED } from '@strutvane/framework/core'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { createRedactor, ELIDED, MAX_KEY_LENGTH, MIN_SECRET_LENGTH } from '../src/redact.ts'
 
@@ -36,8 +36,8 @@ describe('createRedactor: known secrets', () => {
     expect(r.text(text)).not.toContain(secret)
   })
 
-  it('never lets a random planted secret through (property)', () => {
-    fc.assert(
+  it('never lets a random planted secret through (property)', async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: MIN_SECRET_LENGTH, maxLength: 40 }),
         fc.string({ maxLength: 200 }),

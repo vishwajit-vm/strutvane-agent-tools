@@ -8,7 +8,7 @@ import { linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'n
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runInstaller } from '@strutvane/framework/devkit'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { readAgentsMdInput, renderBlock } from '../src/agents-md/generate.ts'
 import { agentCommands } from '../src/commands.ts'
@@ -410,8 +410,8 @@ describe('overlapping known secrets', () => {
     expect(r.text('abcdef123 and 123xyz789')).toBe('[REDACTED] and [REDACTED]')
   })
 
-  it('never let either of two overlapping secrets through (property)', () => {
-    fc.assert(
+  it('never let either of two overlapping secrets through (property)', async () => {
+    await fc.assert(
       fc.property(
         fc.string({ minLength: 6, maxLength: 12 }),
         fc.string({ minLength: 3, maxLength: 12 }),
