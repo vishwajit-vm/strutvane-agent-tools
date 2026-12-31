@@ -1,6 +1,6 @@
 {
   "name": "@strutvane/agent-tools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Help AI coding assistants work on a Strutvane app: an AGENTS.md generated from the app's real files, and a local, read-only MCP server (routes, models, migrations, config key names, redacted logs, offline docs search).",
   "keywords": [
     "strutvane",
