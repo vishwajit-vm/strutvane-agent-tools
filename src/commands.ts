@@ -57,6 +57,9 @@ export function agentCommands(deps: AgentCommandDeps = {}): AnyCommand[] {
       },
     },
     examples: ['node strut agents:sync', 'node strut agents:sync --check'],
+    // It honours --dry-run, so it says so: framework 0.6.2+ refuses --dry-run for commands
+    // that don't declare it (dry_run_unsupported). Older frameworks ignore the field.
+    supportsDryRun: true,
     async run(ctx) {
       const root = await realpath(ctx.requireProject().root)
       const path = join(root, AGENTS_FILE)
