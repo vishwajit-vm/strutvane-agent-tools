@@ -67,6 +67,8 @@ describe('agents:sync', () => {
       data: { file: 'AGENTS.md', action: 'replace', stale: true },
       exitCode: 1,
     })
+    // // The CLI passes --dry-run only to commands that declare it (framework 0.6.2+).
+    expect(sync.supportsDryRun).toBe(true)
     expect(await sync.run(context({ root, dryRun: true }).ctx)).toMatchObject({
       data: { dryRun: true },
     })
