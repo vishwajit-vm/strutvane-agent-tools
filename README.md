@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | Package | `@strutvane/agent-tools` (a dev dependency) |
-| Needs | `@strutvane/framework` `^0.4.0 || ^0.5.0 || ^0.6.0` (peer) |
+| Needs | `@strutvane/framework` `^0.4.0 || ^0.5.0 || ^0.6.0 || ^0.7.0` (peer) |
 | Docs | https://strutvane-docs.vercel.app/ |
 | License | MIT © Vishwajit Mall |
 
