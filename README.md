@@ -13,7 +13,7 @@
 | Package | `@strutvane/agent-tools` (a dev dependency) |
 | Needs | `@strutvane/framework` `^0.4.0 || ^0.5.0 || ^0.6.0` (peer) |
 | Docs | https://strutvane-docs.vercel.app/ |
-| License | MIT |
+| License | MIT © Vishwajit Mall |
 
 ## Install
 
@@ -72,3 +72,9 @@ To change something (run a migration, generate a file), the agent runs `node str
 ## Design
 
 `RFC.md` in this repository: the design, the threat model, the alternatives (including why the official MCP SDK isn't used), open questions and the framework gaps this package found.
+
+## Author
+
+Strutvane is created and maintained by **Vishwajit Mall** — [@vishwajitvm](https://github.com/vishwajitvm) · vishwajitmall50@gmail.com
+
+Trademarks: see [TRADEMARKS.md](TRADEMARKS.md).
